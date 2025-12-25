@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>World Cup 2026 Host Cities Map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+body, html { margin:0; padding:0; height:100%; font-family: Arial, sans-serif; }
+#map { position:absolute; top:0; bottom:0; right:0; left:320px; transition:left 0.3s;}
+#sidebar { position:absolute; top:0; left:0; width:320px; bottom:0; background:#f9f9f9; border-right:1px solid #ccc; overflow-y:auto; padding:10px; transition: transform 0.3s;}
+#sidebar h2 { margin-top:0; text-align:center; color:#0057b8;}
+.city-item { padding:8px 10px; cursor:pointer; border-bottom:1px solid #ddd; }
+.city-item:hover { background:#e0f0ff; }
+.filter-section { margin-bottom:15px; text-align:center; }
+button { margin:3px; padding:5px 8px; cursor:pointer; border:1px solid #0057b8; background:#fff; border-radius:3px; color:#0057b8; }
+button.active, button:hover { background:#e0f0ff; }
+.legend { position:absolute; bottom:20px; left:340px; background:white; padding:10px; border-radius:5px; box-shadow:0 0 6px rgba(0,0,0,0.15); font-size:13px; line-height:1.3; }
+.legend strong { color:#0057b8; }
+.popup-title { font-weight:bold; font-size:14px; margin-bottom:5px; }
+.popup-text { font-size:13px; line-height:1.3; }
+.poi-icon { width:16px; height:16px; display:inline-block; margin-right:5px; border-radius:50%; }
+.poi-hotels { background:#ff0000; }
+.poi-restaurants { background:#ffa500; }
+.poi-bars { background:#ff69b4; }
+.poi-atms { background:#ff00ff; }
+.poi-parking { background:#ffff00; }
+.poi-freeparking { background:#00ff00; }
+.poi-taxi { background:#00ffff; }
+.poi-rentcar { background:#800080; }
+.poi-rentbike { background:#008000; }
+.poi-airport { background:#0000ff; }
+.poi-shop { background:#ffa07a; }
+.poi-wc { background:#808080; }
+.poi-police { background:#000; }
+.poi-hospital { background:#f0f; }
+.poi-user { background:#00ff00; }
+@media(max-width:768px){
+  #sidebar { transform: translateX(-320px); position:absolute; z-index:1000; }
+  #map { left:0; }
+  #sidebar.open { transform: translateX(0); }
+  .toggle-sidebar { position:absolute; top:10px; left:10px; z-index:1100; background:#0057b8; color:#fff; border:none; padding:5px 8px; border-radius:3px; cursor:pointer;}
+}
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h2>Host Cities 2026</h2>
+  <div class="filter-section">
+    <strong>Filter by Country:</strong><br>
+    <button onclick="filterCountry('all')">All</button>
+    <button onclick="filterCountry('USA')">USA</button>
+    <button onclick="filterCountry('Canada')">Canada</button>
+    <button onclick="filterCountry('Mexico')">Mexico</button>
+    <br><br>
+    <strong>Filter by City:</strong><br>
+    <div id="city-buttons"></div>
+    <br><strong>Filter by POI:</strong><br>
+    <button onclick="toggleLayer('hotels')">Hotels</button>
+    <button onclick="toggleLayer('restaurants')">Restaurants</button>
+    <button onclick="toggleLayer('bars')">Bars</button>
+    <button onclick="toggleLayer('atms')">ATMs</button>
+    <button onclick="toggleLayer('parking')">Parking</button>
+    <button onclick="toggleLayer('freeparking')">Free Parking</button>
+    <button onclick="toggleLayer('taxi')">Taxi</button>
+    <button onclick="toggleLayer('rentcar')">Rent a Car</button>
+    <button onclick="toggleLayer('rentbike')">Rent a Bike</button>
+    <button onclick="toggleLayer('airport')">Airport</button>
+    <button onclick="toggleLayer('shop')">Shops</button>
+    <button onclick="toggleLayer('wc')">Public WC</button>
+    <button onclick="toggleLayer('police')">Police</button>
+    <button onclick="toggleLayer('hospital')">Hospital</button>
+    <br><br>
+    <button onclick="zoomAll()">Zoom to All</button>
+  </div>
+  <div id="cities-list"></div>
+</div>
+
+<button class="toggle-sidebar" onclick="toggleSidebar()">☰ Menu</button>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+
+// Sidebar toggle
+function toggleSidebar(){ document.getElementById('sidebar').classList.toggle('open'); }
+
+// Map init
+const map = L.map('map').setView([39.5,-98.35],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution:'&copy; OpenStreetMap contributors' }).addTo(map);
+
+// Host cities
+const cities=[
+{city:"Los Angeles", country:"USA", coords:[34.0522,-118.2437]},
+{city:"Dallas", country:"USA", coords:[32.7767,-96.797]},
+{city:"Houston", country:"USA", coords:[29.7604,-95.3698]},
+{city:"Kansas City", country:"USA", coords:[39.0997,-94.5786]},
+{city:"Atlanta", country:"USA", coords:[33.749,-84.388]},
+{city:"Miami", country:"USA", coords:[25.7617,-80.191]},
+{city:"Boston", country:"USA", coords:[42.3601,-71.0589]},
+{city:"Philadelphia", country:"USA", coords:[39.9526,-75.1652]},
+{city:"New York", country:"USA", coords:[40.7128,-74.006]},
+{city:"Seattle", country:"USA", coords:[47.6062,-122.3321]},
+{city:"San Francisco", country:"USA", coords:[37.7749,-122.4194]},
+{city:"Toronto", country:"Canada", coords:[43.6532,-79.3832]},
+{city:"Vancouver", country:"Canada", coords:[49.2827,-123.1207]},
+{city:"Mexico City", country:"Mexico", coords:[19.4326,-99.1332]},
+{city:"Monterrey", country:"Mexico", coords:[25.6866,-100.3161]},
+{city:"Guadalajara", country:"Mexico", coords:[20.6597,-103.3496]}
+];
+
+// Stadiums (one per city)
+const stadiums = cities.map(c=>({
+  id:c.city.toLowerCase().replace(/ /g,"_"),
+  name:c.city+" Stadium",
+  coords:c.coords,
+  city:c.city,
+  country:c.country
+}));
+
+// POI base64 icon placeholders (colored circles)
+const poiIcons = {
+  hotels:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJ0lEQVRYR+3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAAAAD4F4lXAAEwv80RAAAAAElFTkSuQmCC',
+  restaurants:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJUlEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  bars:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAAAAD4F4lXAAEwv80RAAAAAElFTkSuQmCC',
+  atms:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ8HFAAAAAAAAAAAAAAAAAD4F4lXAAEwv80RAAAAAElFTkSuQmCC',
+  parking:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  freeparking:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJUlEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  taxi:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  rentcar:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  rentbike:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  airport:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJUlEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  shop:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  wc:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  police:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC',
+  hospital:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAJElEQVRYR+3BAQ0AAADCoPdPbQ43oAAAAAAAAAAAAAAAAA/whXAAHnKxEkAAAAAElFTkSuQmCC'
+};
+
+// Create Leaflet icons
+function createIcon(base64){ return L.icon({iconUrl:base64, iconSize:[32,32]}); }
+
+// Stadium markers
+const stadiumMarkers = {};
+stadiums.forEach(s=>{
+  stadiumMarkers[s.id] = L.marker(s.coords, {icon:createIcon(poiIcons.hotels)}).addTo(map)
+    .bindPopup("<b>"+s.name+"</b><br>"+s.city+", "+s.country);
+});
+
+// Sidebar city buttons
+const cityButtonsDiv = document.getElementById('city-buttons');
+cities.forEach(c=>{
+  const btn = document.createElement('button');
+  btn.textContent=c.city;
+  btn.onclick=()=>{ map.setView(c.coords,13); };
+  cityButtonsDiv.appendChild(btn);
+});
+
+// Filter by country
+function filterCountry(country){
+  stadiums.forEach(s=>{
+    if(country==='all'||s.country===country) stadiumMarkers[s.id].addTo(map);
+    else map.removeLayer(stadiumMarkers[s.id]);
+  });
+}
+
+// Zoom all stadiums
+function zoomAll(){
+  const group=L.featureGroup(Object.values(stadiumMarkers));
+  map.fitBounds(group.getBounds().pad(0.2));
+}
+
+// POI layers (symbolic random points)
+const poiLayers = {};
+Object.keys(poiIcons).forEach(key=>{
+  const layer = L.layerGroup();
+  cities.forEach(c=>{
+    const offsetLat = (Math.random()-0.5)/50;
+    const offsetLng = (Math.random()-0.5)/50;
+    layer.addLayer(L.marker([c.coords[0]+offsetLat,c.coords[1]+offsetLng],{icon:createIcon(poiIcons[key])}).bindPopup("<b>"+key+" in "+c.city+"</b>"));
+  });
+  poiLayers[key]=layer;
+});
+
+// Toggle POI
+function toggleLayer(name){
+  const layer = poiLayers[name];
+  const btn = document.querySelector(`button[onclick="toggleLayer('${name}')"]`);
+  if(map.hasLayer(layer)){ map.removeLayer(layer); btn.classList.remove('active'); }
+  else{ layer.addTo(map); btn.classList.add('active'); }
+}
+
+// Legend
+const legend = L.control({position:'bottomleft'});
+legend.onAdd=function(){
+  const div=L.DomUtil.create('div','legend');
+  div.innerHTML=`<strong>Legend</strong><br>`;
+  Object.keys(poiIcons).forEach(k=>{
+    div.innerHTML+=`<span class="poi-icon poi-${k}"></span> ${k.charAt(0).toUpperCase()+k.slice(1)}<br>`;
+  });
+  return div;
+};
+legend.addTo(map);
+
+// User location
+if(navigator.geolocation){
+  navigator.geolocation.getCurrentPosition(p=>{
+    L.marker([p.coords.latitude,p.coords.longitude],{icon:createIcon(poiIcons.user)}).addTo(map).bindPopup("<b>Your Location</b>");
+    map.setView([p.coords.latitude,p.coords.longitude],12);
+  });
+}
+
+</script>
+</body>
+</html>
